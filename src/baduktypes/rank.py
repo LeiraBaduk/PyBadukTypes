@@ -1,7 +1,8 @@
 from dataclasses import dataclass, replace
+from functools import cache
 from math import inf, isinf, isnan, nan
 from numbers import Real
-from typing import Literal, Self, overload
+from typing import Self, overload
 
 from .abc import RankABC
 from .enums import Grade
@@ -41,7 +42,7 @@ class RankScale:
         return replace(self, number=self.number - value)
 
 
-@dataclass(frozen=True, slots=True, init=False)
+@dataclass(frozen=True, slots=True, init=False, eq=False, repr=False)
 class Rank(RankABC):
     """
     A Go rank represented in both traditional and scalar forms.
@@ -101,7 +102,13 @@ class Rank(RankABC):
         Rank(rank_str)
         Rank(scale)
         Rank(level, grade)
-    
+
+    Special ranks:
+
+    - ``Rank.unknown()`` and ``Rank.unknown_pro()`` have a ``nan`` scale
+      number, so their level is ``nan``. With the equality of ``RankABC``
+      an unknown rank is not equal to itself (see issue #2).
+    - ``Rank.beginner()`` has a scale number of ``-inf`` (level ``inf`` kyu).
     """
 
     level: Real
@@ -219,25 +226,32 @@ class Rank(RankABC):
 
         return obj
 
+    @classmethod
+    @cache
+    def unknown(cls) -> Self:
+        """Return the unknown amateur rank (``nan`` scale number)."""
+        return cls.from_scale(RankScale())
+
+    @classmethod
+    @cache
+    def unknown_pro(cls) -> Self:
+        """Return the unknown professional rank (``nan`` scale number)."""
+        return cls.from_scale(RankScale(pro_rank=True))
+
+    @classmethod
+    @cache
+    def beginner(cls) -> Self:
+        """Return the beginner rank (scale number ``-inf``)."""
+        return cls.from_scale(RankScale(pro_rank=False, number=-inf))
+
+    @property
+    def is_unknown(self) -> bool:
+        return isnan(self.scale.number)
+
     def __lt__(self, other: object) -> bool:
         if not isinstance(other, Rank):
             return NotImplemented
         return self.scale < other.scale
-
-    def __le__(self, other: object) -> bool:
-        if not isinstance(other, Rank):
-            return NotImplemented
-        return self.scale <= other.scale
-
-    def __gt__(self, other: object) -> bool:
-        if not isinstance(other, Rank):
-            return NotImplemented
-        return self.scale > other.scale
-
-    def __ge__(self, other: object) -> bool:
-        if not isinstance(other, Rank):
-            return NotImplemented
-        return self.scale >= other.scale
 
     def __add__(self, value: Real) -> Self:
         return type(self).from_scale(
@@ -251,45 +265,3 @@ class Rank(RankABC):
         return type(self).from_scale(
             self.scale - value
         )
-
-    def __repr__(self) -> str:
-        return (
-            f"{type(self).__name__}.traditional("
-            f"{self.level!r}, "
-            f"Grade.{self.grade.name})"
-        )
-
-    def __str__(self) -> str:
-        if isnan(self.scale.number):
-            return "?p" if self.scale.pro_rank else "?"
-
-        if self.scale.number == -inf and not self.scale.pro_rank:
-            return "BC"
-        
-        level = f"{self.level:.2f}".rstrip("0").rstrip(".")
-        return f"{level}{self.grade.value[0]}"
-    
-
-    @classmethod
-    def _define_special_(
-        cls,
-        key: Literal["UNKNOWN", "UNKNOWN_PRO", "BEGINNER"]
-    ) -> Self:
-        match key:
-            case "UNKNOWN":
-                return cls.from_scale(
-                    RankScale()
-                )
-            case "UNKNOWN_PRO":
-                return cls.from_scale(
-                    RankScale(pro_rank=True)
-                )
-            case "BEGINNER":
-                return cls.from_scale(
-                    RankScale(pro_rank=False, number=-inf)
-                )
-            case _:
-                raise RankTypeError(
-                    f'key must be one of ["UNKNOWN", "UNKNOWN_PRO", "BEGINNER"]. '
-                    f"Given {key!r}."
-                )

@@ -1,6 +1,6 @@
 # baduktypes
 
-Typed building blocks for Go (Baduk/Weiqi) software: ranks, game results and combinatorics helpers. No runtime dependencies.
+Typed building blocks for Go (Baduk/Weiqi) software: ranks and game results. No runtime dependencies.
 
 ```
 pip install baduktypes
@@ -24,8 +24,20 @@ License: MIT.
 | `baduktypes.rank` | `Rank`, `RankScale` |
 | `baduktypes.game_result` | `GameResult` |
 | `baduktypes.enums` | `Grade`, `PlayerColor`, `ResultType`, `ScoreType` |
-| `baduktypes.abc` | `RankABC`, `GameResultABC` |
+| `baduktypes.abc` | `RankABC`, `GameResultABC`, `check_rank_contract` |
 | `baduktypes.exceptions` | `BadukTypesError` and all specific errors |
+
+## Custom ranks
+
+`Rank` is one implementation of `RankABC`. To write your own, inherit from `RankABC` and implement its abstract members. The docstring of `RankABC` describes the contract. `check_rank_contract` is an optional decorator that checks the conventions of the contract when the class is defined:
+
+```python
+from baduktypes import RankABC, check_rank_contract
+
+@check_rank_contract
+class MyRank(RankABC):
+    ...
+```
 
 ## Development
 

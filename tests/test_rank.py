@@ -10,6 +10,7 @@ from baduktypes import (
     RankScale,
     RankTypeError,
     RankValueError,
+    check_rank_contract,
 )
 
 
@@ -56,16 +57,67 @@ def test_comparison_with_other_types_raises_type_error():
         Rank("1d") < 3
 
 
-def test_canonical_constants():
-    assert Rank.SHODAN == Rank("1d")
-    assert Rank.SHODAN_PRO == Rank("1p")
-    assert Rank.BEGINNER_TRADITIONAL == Rank("30k")
-    assert isnan(Rank.UNKNOWN.scale.number)
+def test_derived_constants():
+    assert Rank.shodan() == Rank("1d")
+    assert Rank.shodan_pro() == Rank("1p")
+    assert Rank.beginner_traditional() == Rank("30k")
+
+
+def test_constants_are_cached():
+    assert Rank.shodan() is Rank.shodan()
+    assert Rank.unknown() is Rank.unknown()
+    assert Rank.beginner() is Rank.beginner()
+
+
+def test_special_ranks():
+    assert Rank.unknown().is_unknown
+    assert isnan(Rank.unknown().scale.number)
+    assert Rank.unknown_pro().is_unknown
+    assert Rank.unknown_pro().grade is Grade.PRO
+    assert not Rank.beginner().is_unknown
+    assert not Rank("5k").is_unknown
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="#2: the unknown Rank has a nan level, so it is not equal to itself",
+)
+def test_unknown_equals_itself():
+    assert Rank.unknown() == Rank.unknown()
 
 
 @pytest.mark.parametrize("text", ["?", "-", "unknown", ""])
 def test_unknown_strings(text):
-    assert Rank.from_str(text) is Rank.UNKNOWN
+    assert Rank.from_str(text) is Rank.unknown()
+
+
+@pytest.mark.parametrize(
+    ("rank", "text"),
+    [(Rank.unknown(), "?"), (Rank.unknown_pro(), "?p"), (Rank.beginner(), "BC")],
+)
+def test_str_of_special_ranks(rank, text):
+    assert str(rank) == text
+
+
+def test_repr():
+    assert repr(Rank("5k")) == "Rank.traditional(5, Grade.KYU)"
+
+
+def test_derived_comparisons():
+    assert Rank("1d") <= Rank("1d")
+    assert Rank("1k") <= Rank("1d")
+    assert Rank("1d") > Rank("1k")
+    assert Rank("1d") >= Rank("1d")
+    assert not Rank("1d") > Rank("1d")
+
+
+def test_from_str_rejects_non_str():
+    with pytest.raises(RankTypeError):
+        Rank.from_str(5)
+
+
+def test_rank_follows_the_contract():
+    assert check_rank_contract(Rank) is Rank
 
 
 def test_invalid_string_raises_value_error():
