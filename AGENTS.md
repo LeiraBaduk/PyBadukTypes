@@ -23,7 +23,7 @@ src/baduktypes/
   __init__.py      public API: re-exports everything below
   enums.py         Grade, PlayerColor, ResultType, ScoreType
   exceptions.py    BadukTypesError and every specific exception
-  abc.py           RankABC, GameResultABC
+  abc.py           RankABC, GameResultABC, check_rank_contract
   rank.py          RankScale, Rank
   game_result.py   GameResult
   _utils.py        private helpers
@@ -105,6 +105,15 @@ Issue bodies use short sections: `## Description` (or `## Context` for a Decisio
 
 ## Versions and releases
 
-- Current version `0.0.0` (pre-alpha, no release). The next milestone is the alpha `0.1.0`.
+- Current version `0.0.0` (pre-alpha, no release). The next milestone is the alpha `0.1.0`. The version stays below `1.0.0` until there is a complete, stable release.
 - Each published version needs a new version in `pyproject.toml` and `uv.lock`, and an entry in `RELEASE_NOTES.md`.
-- The branch and release workflow is not defined yet. Ask before creating tags, releases or publishing to PyPI.
+- The release workflow is not defined yet. Ask before creating tags, releases or publishing to PyPI.
+
+## Branches and pull requests
+
+- One branch per issue, created from `main` and linked to the issue: `gh issue develop N --base main --name feature/<topic> --checkout`.
+- When the work starts: set the status to In progress and fill Change, Target release and Start date.
+  - Change: while the version is `0.x`, Major is not used. A change that breaks the API is Minor.
+  - Target release: `vX.Y.Z++` from the latest tag. While there are no tags, use `v0.0.0++`.
+- When the work is done: open a PR against `main` with `Closes #N` in its description, set the issue to In review and fill End date. The maintainer reviews and merges it.
+- Do not push directly to `main`.
