@@ -1,4 +1,4 @@
-from .abc import GameResultABC, RankABC
+from .abc import GameResultABC, RankABC, check_rank_contract
 from .enums import Grade, PlayerColor, ResultType, ScoreType
 from .exceptions import (
     BadukTypesError,
@@ -31,4 +31,5 @@ __all__ = [
     "RankValueError",
     "ResultType",
     "ScoreType",
+    "check_rank_contract",
 ]
