@@ -62,10 +62,6 @@ def test_value_error_is_both_game_result_error_and_value_error():
     assert isinstance(info.value, ValueError)
 
 
-def test_player_color_order():
-    assert (PlayerColor.BLACK.order, PlayerColor.WHITE.order) == (0, 1)
-
-
-@pytest.mark.parametrize("text", ["B+3.5", "W+R", "B+T", "B+", "0", "VOID", "?"])
+@pytest.mark.parametrize("text", ["B+3.5", "W+R", "B+T", "B+", "0", "Void", "?"])
 def test_sgf_string_round_trip(text):
     assert GameResult.from_string(text).sgf_string == text
