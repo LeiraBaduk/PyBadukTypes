@@ -15,5 +15,13 @@ Initial state of the repository. There is no tag or release for this version; th
   - New optional decorator `check_rank_contract` that checks the conventions of the contract.
   - `from_str` raises `RankTypeError` when its argument is not a `str`.
   - Known issue: the unknown `Rank` has a `nan` level, so it is no longer equal to itself (#2).
+- Enums (#10, #15):
+  - `Grade`, `PlayerColor` and `ResultType` are plain `Enum` classes, no longer `StrEnum`. `PlayerColor.BLACK == "b"` is false and the members cannot be ordered with `<`. Use the constructor to convert text: `PlayerColor("b")`.
+  - The value of a member is its name in lower case (`PlayerColor.BLACK.value == "black"`). Each member also has a `symbol`: its first alias, or its value when it has none (`"b"`, `"k"`, `"r"`, `"0"`, `"?"`).
+  - The constructor accepts the value and any alias, ignoring case: `PlayerColor("B")`, `ResultType("R")` and `Grade("k")` work. `from_symbol` finds a member by its symbol only.
+  - The enums are decorated with `@unique` and `@global_enum`: a repeated value or alias is an error, and the members are also module-level names of `baduktypes.enums`. Their `repr` is now `baduktypes.enums.BLACK`.
+  - New aliases: `ResultType("jigo")` is `DRAW`, and `ResultType("no result")`, `"no_result"`, `"no-result"` and `"noresult"` are `VOID`, so `GameResult.from_string` accepts them too.
+  - Removed `PlayerColor.full_name`, `PlayerColor.order` and `ResultType.full_name`.
+  - `GameResult.sgf_string` writes `Void` (it was `VOID`). `GameResult.from_string` still ignores case.
 - License: MIT.
 - Known problems are tracked as GitHub issues.

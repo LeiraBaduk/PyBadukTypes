@@ -182,20 +182,22 @@ class Rank(RankABC):
         grade: Grade | str,
     ) -> tuple[bool, Real]:
         """Convert rank notation to scale coordinates."""
+        try:
+            grade = Grade(grade)
+        except ValueError:
+            raise RankTypeError(
+                "grade must be an instance of Grade or a Grade symbol"
+            ) from None
+
         match grade:
-            case Grade.PRO | Grade.PRO.symbol:
+            case Grade.PRO:
                 return True, level - 1
 
-            case Grade.DAN | Grade.DAN.symbol:
+            case Grade.DAN:
                 return False, level - 1
 
-            case Grade.KYU | Grade.KYU.symbol:
+            case Grade.KYU:
                 return False, -level
-
-            case _:
-                raise RankTypeError(
-                    "grade must be an instance of Grade or a Grade symbol"
-                )
 
     @classmethod
     def traditional(

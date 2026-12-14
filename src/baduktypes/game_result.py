@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from math import isfinite
 from typing import Self, overload
 
-from ._utils import case_insensitive_strenum_lookup
+from ._utils import enum_get_values
 from .abc import GameResultABC
 from .enums import PlayerColor, ResultType, ScoreType
 from .exceptions import (
@@ -107,10 +107,7 @@ class GameResult(GameResultABC):
         plus: ScoreType | ResultType | str | None = None,
     ) -> Self:
         if plus is not None:
-            arg1_pc = case_insensitive_strenum_lookup(
-                PlayerColor,
-                arg1,
-            )
+            arg1_pc = enum_get_values(PlayerColor, arg1)
             if arg1_pc is None:
                 raise InvalidGameResultTypeError(
                     "plus can only be used if the first argument represents a PlayerColor"
@@ -194,7 +191,7 @@ class GameResult(GameResultABC):
         }
         if must_have_winner and self.winner is None:
             raise InvalidGameResultValueError(
-                f"{self.result_type.full_name} must have a winner"
+                f"{self.result_type.value} must have a winner"
             )
         
         mustnt_have_winner = self.result_type in {
@@ -203,7 +200,7 @@ class GameResult(GameResultABC):
         }
         if mustnt_have_winner and self.winner is not None:
             raise InvalidGameResultValueError(
-                f"{self.result_type.full_name} must not have a winner"
+                f"{self.result_type.value} must not have a winner"
             )
         
         must_have_score = self.result_type in {
@@ -212,14 +209,14 @@ class GameResult(GameResultABC):
         }
         if must_have_score and self.score is None:
             raise InvalidGameResultValueError(
-                f"{self.result_type.full_name} must have a score value"
+                f"{self.result_type.value} must have a score value"
             )
         
         mustnt_have_score = not must_have_score
 
         if mustnt_have_score and self.score is not None:
             raise InvalidGameResultValueError(
-                f"{self.result_type.full_name} must not have a score"
+                f"{self.result_type.value} must not have a score"
             )
         
         if self.result_type == ResultType.SCORE and self.score <= 0:
@@ -236,16 +233,14 @@ class GameResult(GameResultABC):
     def sgf_string(self) -> str:
 
         if self.winner is None:
-            return self.result_type.value.upper()
+            return self.result_type.sgf_format(self.score)
         
+        winner = self.winner.symbol.upper()
+
         if self.result_type == ResultType.UNKNOWN:
-            return f"{self.winner.value}+".upper()
+            return f"{winner}+"
         
-        return (
-            self.winner.value
-            + "+"
-            + self.result_type.sgf_format(self.score)
-        ).upper()
+        return f"{winner}+{self.result_type.sgf_format(self.score)}"
     
 
     def __str__(self) -> str:
@@ -327,10 +322,7 @@ class GameResult(GameResultABC):
         result_type: ResultType
         score: ScoreType
 
-        spec_pc = case_insensitive_strenum_lookup(
-            PlayerColor,
-            spec
-        )
+        spec_pc = enum_get_values(PlayerColor, spec)
         if spec_pc is not None:
             winner = spec_pc
 
@@ -343,10 +335,7 @@ class GameResult(GameResultABC):
                 score = None
                 return cls._from_fields(winner, result_type, score)
             
-            plus_rt = case_insensitive_strenum_lookup(
-                ResultType,
-                plus
-            )
+            plus_rt = enum_get_values(ResultType, plus)
             if plus_rt is not None:
                 result_type = plus_rt
                 score = None
@@ -357,10 +346,7 @@ class GameResult(GameResultABC):
                 f"Given {plus}"
             )
         
-        spec_rt = case_insensitive_strenum_lookup(
-            ResultType,
-            spec
-        )
+        spec_rt = enum_get_values(ResultType, spec)
         if spec_rt is None:
             raise InvalidGameResultTypeError(
                 "spec must be PlayerType, ResultType or str. "

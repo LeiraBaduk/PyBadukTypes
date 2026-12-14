@@ -7,7 +7,7 @@ from math import isnan, nan
 from numbers import Real
 from typing import ClassVar, NoReturn, Self, overload
 
-from ._utils import case_insensitive_strenum_lookup, parse_number
+from ._utils import enum_get_values, parse_number
 from .enums import Grade, PlayerColor, ResultType, ScoreType
 from .exceptions import (
     InvalidGameResultError,
@@ -227,14 +227,7 @@ class RankABC(ABC):
             else float(level_str)
         )
 
-        grade = {
-            "k": Grade.KYU,
-            "kyu": Grade.KYU,
-            "d": Grade.DAN,
-            "dan": Grade.DAN,
-            "p": Grade.PRO,
-            "pro": Grade.PRO,
-        }[suffix]
+        grade = Grade(suffix)
 
         try:
             return cls.traditional(level, grade)
@@ -482,13 +475,12 @@ class GameResultABC(ABC):
     def from_string(cls, sgf_string: str) -> Self:
         """
         Parse a result string. All SGF FF[4] formats are properly parsed.
-        Other implementation specific strings are also allowed:
+        Other strings are also allowed:
         
-        - ``""`` is parsed to an ``UNKNOWN`` result
-        - ``"BLACK"`` and ``"WHITE"`` are allowed aliases
-          for ``"B"`` and ``"W"``
-        - ``"B+?"`` and ``"W+?"`` are allowed aliases
-          for ``"B+"`` and ``"W+"``
+        - ``""`` is parsed to an ``UNKNOWN`` result.
+        - Every name and alias of ``PlayerColor`` and ``ResultType`` is
+          accepted, ignoring case: ``"BLACK"``, ``"white"``, ``"B+?"``,
+          ``"jigo"`` or ``"no result"``.
 
         This is the default implementation provided by the
         Abstract Base Class. It can be overridden by the subclasses.
@@ -497,7 +489,7 @@ class GameResultABC(ABC):
         ----------
         sgf_string : str
             SGF result string, such as ``"B+R"``, ``"W+3.5"``,
-            ``"0"``, ``"VOID"``, or ``"?"``.
+            ``"0"``, ``"Void"``, or ``"?"``.
 
         Returns
         -------
@@ -529,10 +521,8 @@ class GameResultABC(ABC):
         plus_spec : ResultType | ScoreType | None
 
         spec = (
-            case_insensitive_strenum_lookup(
-                PlayerColor, spec_str)
-            or case_insensitive_strenum_lookup(
-                ResultType, spec_str)
+            enum_get_values(PlayerColor, spec_str)
+            or enum_get_values(ResultType, spec_str)
         )
 
         if spec is None:
@@ -541,10 +531,7 @@ class GameResultABC(ABC):
                 f"Cannot convert {spec_str!r} to PlayerColor | ResultType"
             )
         
-        plus_spec = case_insensitive_strenum_lookup(
-            ResultType,
-            plus_str,
-        )
+        plus_spec = enum_get_values(ResultType, plus_str)
         if plus_spec is None:
             try:
                 plus_spec = parse_number(plus_str) if plus_str else None
