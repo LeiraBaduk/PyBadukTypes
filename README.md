@@ -39,6 +39,14 @@ class MyRank(RankABC):
     ...
 ```
 
+## Sorting ranks
+
+An unknown `Rank` has a `nan` scale number, so ordering comparisons with it are always `False`. Do not mix unknown ranks in a plain `sorted`. To sort a list that may contain them, use `Rank.sorting_key`, which places unknown ranks first:
+
+```python
+sorted(ranks, key=Rank.sorting_key)
+```
+
 ## Development
 
 ```

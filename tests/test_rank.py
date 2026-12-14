@@ -111,6 +111,42 @@ def test_derived_comparisons():
     assert not Rank("1d") > Rank("1d")
 
 
+def test_sorting_key_places_unknown_ranks_first():
+    ranks = [
+        Rank("1p"),
+        Rank("1d"),
+        Rank.unknown_pro(),
+        Rank("5k"),
+        Rank.unknown(),
+        Rank.beginner(),
+        Rank("9p"),
+        Rank("2d"),
+    ]
+    ordered = sorted(ranks, key=Rank.sorting_key)
+    assert ordered == [
+        Rank.unknown(),
+        Rank.unknown_pro(),
+        Rank.beginner(),
+        Rank("5k"),
+        Rank("1d"),
+        Rank("2d"),
+        Rank("1p"),
+        Rank("9p"),
+    ]
+
+
+def test_sorting_key_is_deterministic_with_repeated_unknowns():
+    ranks = [Rank("1d"), Rank.unknown(), Rank("5k"), Rank.unknown()]
+    ordered = sorted(ranks, key=Rank.sorting_key)
+    assert [r.is_unknown for r in ordered] == [True, True, False, False]
+    assert ordered[2:] == [Rank("5k"), Rank("1d")]
+
+
+def test_sorting_key_matches_comparison_for_known_ranks():
+    known = [Rank("3k"), Rank("1d"), Rank("1p"), Rank.beginner(), Rank("2d")]
+    assert sorted(known) == sorted(known, key=Rank.sorting_key)
+
+
 def test_from_str_rejects_non_str():
     with pytest.raises(RankTypeError):
         Rank.from_str(5)

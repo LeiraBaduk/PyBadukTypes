@@ -107,7 +107,9 @@ class Rank(RankABC):
 
     - ``Rank.unknown()`` and ``Rank.unknown_pro()`` have a ``nan`` scale
       number, so their level is ``nan``. With the equality of ``RankABC``
-      an unknown rank is not equal to itself (see issue #2).
+      an unknown rank is not equal to itself (see issue #2). Ordering
+      with an unknown rank is not meaningful: sort with ``Rank.sorting_key``
+      (see issue #14).
     - ``Rank.beginner()`` has a scale number of ``-inf`` (level ``inf`` kyu).
     """
 
@@ -249,6 +251,28 @@ class Rank(RankABC):
     @property
     def is_unknown(self) -> bool:
         return isnan(self.scale.number)
+
+    @staticmethod
+    def sorting_key(rank: "Rank") -> tuple[bool, bool, Real]:
+        """Key function for ``sorted``, ``min``, ``max`` and ``list.sort``.
+
+        Ordering with an unknown rank is implementation defined. In ``Rank``
+        the scale number of an unknown rank is ``nan``, so every comparison
+        with it is ``False`` and ``sorted`` gives erratic results (#14). Do
+        not mix unknown ranks in an ordering, or sort with this function::
+
+            sorted(ranks, key=Rank.sorting_key)
+
+        Unknown ranks go first, the amateur one before the pro one, followed
+        by the known ranks in scale order. The returned value is opaque: use
+        it only as a sort key.
+        """
+        unknown = rank.is_unknown
+        return (
+            not unknown,
+            rank.scale.pro_rank,
+            -inf if unknown else rank.scale.number,
+        )
 
     def __lt__(self, other: object) -> bool:
         if not isinstance(other, Rank):
