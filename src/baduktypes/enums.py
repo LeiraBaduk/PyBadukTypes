@@ -1,38 +1,9 @@
-from enum import Enum, auto, global_enum
+from enum import Enum, auto, global_enum, unique
 from typing import Self
 
 
 type ScoreType = int | float | None
 
-
-class _AliasName(str):
-    """
-    Marks an alias of a member that is also a member name.
-
-    ``DRAW = auto(), "0", _AliasName("JIGO")`` makes ``ResultType.JIGO`` the
-    same member as ``ResultType.DRAW``. The lower-case form of the name
-    (``"jigo"``) is also a value alias.
-    """
-
-    __slots__ = ()
-
-
-def _unique[E: Enum](enum_class: type[E]) -> type[E]:
-    """
-    Like ``enum.unique``, but the name aliases declared with ``_AliasName``
-    are allowed. Any other repeated value is an error.
-    """
-    duplicates = [
-        f"{name} -> {member.name}"
-        for name, member in enum_class.__members__.items()
-        if name != member.name and name not in member._name_aliases
-    ]
-    if duplicates:
-        raise ValueError(
-            f"duplicate values found in {enum_class!r}: "
-            + ", ".join(duplicates)
-        )
-    return enum_class
 
 class _AliasedEnum(Enum):
     """
@@ -44,7 +15,7 @@ class _AliasedEnum(Enum):
         BLACK = auto(), "b"
         RESIGN = auto(), "r", "resignation"
 
-    The first alias that is plain text is the *symbol* of the member. A member without aliases
+    The first alias is the *symbol* of the member. A member without aliases
     uses its value as symbol.
 
     The enum constructor finds a member by its value or by any alias, and it
@@ -61,18 +32,10 @@ class _AliasedEnum(Enum):
         return obj
 
     def __init__(self, value: str, *aliases: str) -> None:
-        names = tuple(a for a in aliases if isinstance(a, _AliasName))
-        texts = tuple(a for a in aliases if not isinstance(a, _AliasName))
-
-        self._name_aliases = tuple(str(name) for name in names)
-        self._symbol = (
-            texts[0].casefold() if texts else value.casefold()
-        )
-
-        for name in names:
-            self._add_alias_(str(name))
-        for alias in (*texts, *names):
-            self._add_value_alias_(alias.casefold())
+        folded = tuple(alias.casefold() for alias in aliases)
+        self._symbol = folded[0] if folded else value.casefold()
+        for alias in folded:
+            self._add_value_alias_(alias)
     @property
     def symbol(self) -> str:
         """Short form of the member: its first alias, or its value."""
@@ -110,7 +73,7 @@ class _AliasedEnum(Enum):
 
 
 @global_enum
-@_unique
+@unique
 class Grade(_AliasedEnum):
     """
     Grade of a rank.
@@ -129,7 +92,7 @@ class Grade(_AliasedEnum):
 
 
 @global_enum
-@_unique
+@unique
 class PlayerColor(_AliasedEnum):
     """
     Player colors used in Go.
@@ -147,8 +110,7 @@ class PlayerColor(_AliasedEnum):
     WHITE = auto(), "w"
 
 
-@global_enum
-@_unique
+@unique
 class ResultType(_AliasedEnum):
     """
     Enumeration of game result categories.
@@ -174,11 +136,8 @@ class ResultType(_AliasedEnum):
     RESIGN = auto(), "r"
     TIME = auto(), "t"
     FORFEIT = auto(), "f"
-    DRAW = auto(), "0", _AliasName("JIGO")
-    VOID = (
-        auto(), auto(), "no result", "no-result", "noresult",
-        _AliasName("NO_RESULT"),
-    )
+    DRAW = auto(), "0", "jigo"
+    VOID = auto(), auto(), "no result", "no_result", "no-result", "noresult"
     UNKNOWN = auto(), "?"
 
     def sgf_format(self, score: ScoreType = None) -> str:
@@ -208,3 +167,10 @@ class ResultType(_AliasedEnum):
                 raise ValueError("SCORE requires a score value")
             return f"{score:g}"
         return self.symbol.title()
+
+
+# Name aliases. They are added after the class is created, so ``unique``
+# only sees the declared members. ``global_enum`` goes last to export them.
+ResultType.DRAW._add_alias_("JIGO")
+ResultType.VOID._add_alias_("NO_RESULT")
+global_enum(ResultType)

@@ -3,7 +3,7 @@ import enum
 import pytest
 
 from baduktypes import Grade, PlayerColor, ResultType
-from baduktypes.enums import _AliasedEnum, _AliasName, _unique
+from baduktypes.enums import _AliasedEnum
 
 ENUMS = [Grade, PlayerColor, ResultType]
 
@@ -130,14 +130,14 @@ def test_enums_are_exported_to_the_module(enum):
 def test_symbol_conflicts_are_not_silent():
     with pytest.raises(ValueError):
 
-        @_unique
+        @enum.unique
         class Repeated(_AliasedEnum):
             A = enum.auto(), "x"
             B = enum.auto(), "X"
 
     with pytest.raises(ValueError):
 
-        @_unique
+        @enum.unique
         class ClashWithValue(_AliasedEnum):
             A = enum.auto(), "b"
             B = enum.auto()
@@ -197,16 +197,12 @@ def test_name_aliases():
     assert list(ResultType).count(ResultType.DRAW) == 1
 
 
-def test_declared_name_aliases_are_allowed_by_unique():
-    @_unique
-    class Declared(_AliasedEnum):
-        A = enum.auto(), _AliasName("B")
-
-    assert Declared.B is Declared.A
-    assert Declared("b") is Declared.A
-
-
-def test_name_aliases_are_value_aliases_and_do_not_change_the_symbol():
+def test_name_aliases_are_exported_and_keep_the_symbol():
     assert ResultType("jigo") is ResultType.DRAW
     assert ResultType.DRAW.symbol == "0"
     assert ResultType.NO_RESULT.symbol == "void"
+
+    from baduktypes import enums
+
+    assert enums.JIGO is ResultType.DRAW
+    assert enums.NO_RESULT is ResultType.VOID
