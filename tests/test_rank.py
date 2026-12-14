@@ -78,12 +78,38 @@ def test_special_ranks():
     assert not Rank("5k").is_unknown
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#2: the unknown Rank has a nan level, so it is not equal to itself",
-)
 def test_unknown_equals_itself():
     assert Rank.unknown() == Rank.unknown()
+    assert Rank.unknown_pro() == Rank.unknown_pro()
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [("?k", "?k"), ("?d", "?d"), ("?p", "?p"), ("?k", "?d"), ("?", "?d")],
+)
+def test_unknown_ranks_of_the_same_scale_are_equal(a, b):
+    assert Rank(a) == Rank(b)
+    assert hash(Rank(a)) == hash(Rank(b))
+
+
+@pytest.mark.parametrize("text", ["?", "?k", "?d"])
+def test_unknown_amateur_differs_from_unknown_pro_and_known(text):
+    assert Rank(text) != Rank.unknown_pro()
+    assert Rank(text) != Rank("5k")
+    assert Rank(text) != Rank.beginner()
+    assert Rank("5k") != Rank(text)
+
+
+def test_unknown_ranks_are_deduplicated_in_a_set():
+    ranks = {Rank("?k"), Rank("?d"), Rank.unknown(), Rank("?p"), Rank("1d")}
+    assert len(ranks) == 3
+
+
+def test_sorted_with_unknown_is_deterministic():
+    ranks = [Rank("1d"), Rank("?d"), Rank("5k"), Rank("?k"), Rank("2d")]
+    first = sorted(ranks, key=Rank.sorting_key)
+    assert sorted(reversed(ranks), key=Rank.sorting_key) == first
+    assert first == [Rank("?"), Rank("?"), Rank("5k"), Rank("1d"), Rank("2d")]
 
 
 @pytest.mark.parametrize("text", ["?", "-", "unknown", ""])

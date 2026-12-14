@@ -106,8 +106,10 @@ class Rank(RankABC):
     Special ranks:
 
     - ``Rank.unknown()`` and ``Rank.unknown_pro()`` have a ``nan`` scale
-      number, so their level is ``nan``. With the equality of ``RankABC``
-      an unknown rank is not equal to itself (see issue #2). Ordering
+      number, so their level is ``nan``. ``Rank`` overrides the equality of
+      ``RankABC``: two unknown ranks of the same scale are equal and have
+      the same hash, however they were built (``"?"``, ``"?k"``, ``"?d"``
+      are the unknown amateur rank, ``"?p"`` the unknown pro rank). Ordering
       with an unknown rank is not meaningful: sort with ``Rank.sorting_key``
       (see issue #14).
     - ``Rank.beginner()`` has a scale number of ``-inf`` (level ``inf`` kyu).
@@ -273,6 +275,20 @@ class Rank(RankABC):
             rank.scale.pro_rank,
             -inf if unknown else rank.scale.number,
         )
+
+    def __eq__(self, other: object) -> bool:
+        # The level of an unknown rank is ``nan``, which is not equal to
+        # itself, so unknown ranks are compared by scale instead (#2).
+        if isinstance(other, type(self)) and self.is_unknown:
+            return other.is_unknown and (
+                self.scale.pro_rank == other.scale.pro_rank
+            )
+        return super().__eq__(other)
+
+    def __hash__(self) -> int:
+        if self.is_unknown:
+            return hash((True, self.scale.pro_rank))
+        return super().__hash__()
 
     def __lt__(self, other: object) -> bool:
         if not isinstance(other, Rank):

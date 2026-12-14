@@ -14,7 +14,6 @@ Initial state of the repository. There is no tag or release for this version; th
   - `RankABC` is no longer a dataclass, and it no longer computes anything when a subclass is defined.
   - New optional decorator `check_rank_contract` that checks the conventions of the contract.
   - `from_str` raises `RankTypeError` when its argument is not a `str`.
-  - Known issue: the unknown `Rank` has a `nan` level, so it is no longer equal to itself (#2).
 - Enums (#10, #15):
   - `Grade`, `PlayerColor` and `ResultType` are plain `Enum` classes, no longer `StrEnum`. `PlayerColor.BLACK == "b"` is false and the members cannot be ordered with `<`. Use the constructor to convert text: `PlayerColor("b")`.
   - The value of a member is its name in lower case (`PlayerColor.BLACK.value == "black"`). Each member also has a `symbol`: its first alias, or its value when it has none (`"b"`, `"k"`, `"r"`, `"0"`, `"?"`).
@@ -24,5 +23,6 @@ Initial state of the repository. There is no tag or release for this version; th
   - Removed `PlayerColor.full_name`, `PlayerColor.order` and `ResultType.full_name`.
   - `GameResult.sgf_string` writes `Void` (it was `VOID`). `GameResult.from_string` still ignores case.
 - Ordering of unknown ranks (#14): the behavior of `Rank` does not change. Its unknown ranks keep a `nan` scale number, so ordering with them is not meaningful and users must not mix them in comparisons. New static method `Rank.sorting_key`, a key function for `sorted(ranks, key=Rank.sorting_key)`. Unknown ranks go first. A strict implementation (unknown value `None` and comparisons that raise) may come later as an alternative to `Rank`.
+- Unknown ranks (#2): `Rank` overrides the equality and hash of `RankABC`. Two unknown ranks of the same scale are equal and have the same hash, however they were built (`Rank("?k") == Rank("?d") == Rank.unknown()`, and `Rank("?p") == Rank.unknown_pro()`). The unknown `Rank` keeps its `nan` scale number (#14).
 - License: MIT.
 - Known problems are tracked as GitHub issues.
