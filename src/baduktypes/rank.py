@@ -106,8 +106,13 @@ class Rank(RankABC):
     Special ranks:
 
     - ``Rank.unknown()`` and ``Rank.unknown_pro()`` have a ``nan`` scale
-      number, so their level is ``nan``. With the equality of ``RankABC``
-      an unknown rank is not equal to itself (see issue #2). Ordering
+      number, so their level is ``nan``. An unknown ``Rank`` follows the
+      behavior of ``nan`` strictly: it is not equal to any rank, itself
+      included, and ``!=`` is true. Two unknown instances have different
+      hashes, so a ``set`` does not deduplicate them. Containers check
+      identity first, so the same object is still found: the cached
+      ``Rank.unknown()`` is in ``[Rank.unknown()]``, but ``Rank("?k")`` is
+      not in ``[Rank("?k")]``. A strict alternative is tracked in #22. Ordering
       with an unknown rank is not meaningful: sort with ``Rank.sorting_key``
       (see issue #14).
     - ``Rank.beginner()`` has a scale number of ``-inf`` (level ``inf`` kyu).

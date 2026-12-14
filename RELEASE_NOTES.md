@@ -14,7 +14,7 @@ Initial state of the repository. There is no tag or release for this version; th
   - `RankABC` is no longer a dataclass, and it no longer computes anything when a subclass is defined.
   - New optional decorator `check_rank_contract` that checks the conventions of the contract.
   - `from_str` raises `RankTypeError` when its argument is not a `str`.
-  - Known issue: the unknown `Rank` has a `nan` level, so it is no longer equal to itself (#2).
+  - The unknown `Rank` has a `nan` level and follows the behavior of `nan` strictly: it is not equal to any rank, itself included, and two instances are not deduplicated in a `set` (#2). A strict alternative is tracked in #22.
 - Enums (#10, #15):
   - `Grade`, `PlayerColor` and `ResultType` are plain `Enum` classes, no longer `StrEnum`. `PlayerColor.BLACK == "b"` is false and the members cannot be ordered with `<`. Use the constructor to convert text: `PlayerColor("b")`.
   - The value of a member is its name in lower case (`PlayerColor.BLACK.value == "black"`). Each member also has a `symbol`: its first alias, or its value when it has none (`"b"`, `"k"`, `"r"`, `"0"`, `"?"`).

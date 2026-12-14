@@ -78,12 +78,26 @@ def test_special_ranks():
     assert not Rank("5k").is_unknown
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#2: the unknown Rank has a nan level, so it is not equal to itself",
-)
-def test_unknown_equals_itself():
-    assert Rank.unknown() == Rank.unknown()
+@pytest.mark.parametrize("make", [Rank.unknown, Rank.unknown_pro])
+def test_unknown_is_not_equal_to_itself_like_nan(make):
+    # Rank follows nan strictly (#2): no rank is equal to an unknown rank.
+    rank = make()
+    assert rank is make()
+    assert not rank == rank
+    assert rank != rank
+
+
+@pytest.mark.parametrize("text", ["?k", "?d", "?p"])
+def test_unknown_instances_are_not_deduplicated_like_nan(text):
+    assert Rank(text) != Rank(text)
+    assert len({Rank(text), Rank(text)}) == 2
+    assert Rank(text) not in [Rank(text)]
+
+
+def test_containers_find_the_same_unknown_object():
+    unknown = Rank.unknown()
+    assert unknown in [unknown]
+    assert len({unknown, unknown}) == 1
 
 
 @pytest.mark.parametrize("text", ["?", "-", "unknown", ""])

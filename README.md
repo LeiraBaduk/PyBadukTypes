@@ -39,9 +39,15 @@ class MyRank(RankABC):
     ...
 ```
 
-## Sorting ranks
+## Unknown ranks
 
-An unknown `Rank` has a `nan` scale number, so ordering comparisons with it are always `False`. Do not mix unknown ranks in a plain `sorted`. To sort a list that may contain them, use `Rank.sorting_key`, which places unknown ranks first:
+An unknown `Rank` (`"?"`, `"?k"`, `"?p"`...) has a `nan` scale number and follows the behavior of `nan` strictly:
+
+- It is not equal to any rank, itself included: `Rank.unknown() == Rank.unknown()` is `False`.
+- Two unknown instances have different hashes, so a `set` does not deduplicate them. Containers check identity first, so the same object is still found: `Rank.unknown()` is cached and `Rank.unknown() in [Rank.unknown()]` is `True`.
+- Ordering comparisons with it are always `False`. Do not mix unknown ranks in a plain `sorted`.
+
+To sort a list that may contain unknown ranks, use `Rank.sorting_key`, which places them first:
 
 ```python
 sorted(ranks, key=Rank.sorting_key)
