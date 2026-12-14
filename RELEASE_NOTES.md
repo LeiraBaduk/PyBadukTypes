@@ -23,5 +23,6 @@ Initial state of the repository. There is no tag or release for this version; th
   - New aliases of `ResultType`: `ResultType.JIGO` is `DRAW` and `ResultType.NO_RESULT` is `VOID` (name aliases), and the texts `"jigo"`, `"no result"`, `"no_result"`, `"no-result"` and `"noresult"` are accepted. `GameResult.from_string` accepts them too.
   - Removed `PlayerColor.full_name`, `PlayerColor.order` and `ResultType.full_name`.
   - `GameResult.sgf_string` writes `Void` (it was `VOID`). `GameResult.from_string` still ignores case.
+- Ordering of unknown ranks (#14): the behavior of `Rank` does not change. Its unknown ranks keep a `nan` scale number, so ordering with them is not meaningful and users must not mix them in comparisons. New static method `Rank.sorting_key`, a key function for `sorted(ranks, key=Rank.sorting_key)`. Unknown ranks go first. A strict implementation (unknown value `None` and comparisons that raise) may come later as an alternative to `Rank`.
 - License: MIT.
 - Known problems are tracked as GitHub issues.
