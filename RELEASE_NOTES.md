@@ -24,5 +24,10 @@ Initial state of the repository. There is no tag or release for this version; th
   - Removed `PlayerColor.full_name`, `PlayerColor.order` and `ResultType.full_name`.
   - `GameResult.sgf_string` writes `Void` (it was `VOID`). `GameResult.from_string` still ignores case.
 - Ordering of unknown ranks (#14): the behavior of `Rank` does not change. Its unknown ranks keep a `nan` scale number, so ordering with them is not meaningful and users must not mix them in comparisons. New static method `Rank.sorting_key`, a key function for `sorted(ranks, key=Rank.sorting_key)`. Unknown ranks go first. A strict implementation (unknown value `None` and comparisons that raise) may come later as an alternative to `Rank`.
+- `Rank` constructor (#24): `Rank.from_scale` is the canonical constructor. `Rank(value)` accepts only a `RankScale` or a `str`, and raises `RankTypeError` for anything else. The `Rank(level, grade)` form is removed: use `Rank.traditional(level, grade)`.
+  - `RankScale` checks its types: `pro_rank` must be a `bool`, and `number` a `numbers.Real` that is not a `bool`. Anything else raises `RankTypeError`. `Decimal` is not a `numbers.Real`, so it is rejected. `dataclasses.replace` runs these checks too.
+  - New property `RankScale.isnan`, true when `number` is `nan`.
+  - `Rank.traditional` raises `RankTypeError` when the level is not a real number, and returns the cached `Rank.unknown()` or `Rank.unknown_pro()` for a `nan` level. So `Rank("?k")`, `Rank("?d")` and `Rank("?p")` are now the cached unknown ranks, and a `set` deduplicates them. Their equality does not change: an unknown rank is still not equal to itself (#2).
+  - Known limitation: `bool` is an `int`, so `Rank.traditional(True, "d")` is 1 dan and `Rank.traditional(False, "d")` is 1 kyu. It is an easter egg, not supported behavior.
 - License: MIT.
 - Known problems are tracked as GitHub issues.

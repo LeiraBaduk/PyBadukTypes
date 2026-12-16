@@ -1,4 +1,7 @@
-from math import inf, isnan
+from dataclasses import replace
+from decimal import Decimal
+from fractions import Fraction
+from math import inf, isnan, nan
 
 import pytest
 
@@ -24,11 +27,11 @@ def test_parse_and_str_round_trip(text):
     [("5k", 5, Grade.KYU), ("3d", 3, Grade.DAN), ("2p", 2, Grade.PRO)],
 )
 def test_traditional_matches_parsed(text, level, grade):
-    assert Rank(text) == Rank(level, grade) == Rank.traditional(level, grade)
+    assert Rank(text) == Rank.traditional(level, grade)
 
 
 def test_grade_accepts_symbol():
-    assert Rank(2, "d") == Rank("2d")
+    assert Rank.traditional(2, "d") == Rank("2d")
 
 
 def test_ordering_across_grades():
@@ -49,7 +52,7 @@ def test_difference_between_pro_and_amateur_is_nan():
 
 
 def test_hash_is_consistent_with_equality():
-    assert hash(Rank("1d")) == hash(Rank(1, Grade.DAN))
+    assert hash(Rank("1d")) == hash(Rank.traditional(1, Grade.DAN))
 
 
 def test_comparison_with_other_types_raises_type_error():
@@ -87,11 +90,38 @@ def test_unknown_is_not_equal_to_itself_like_nan(make):
     assert rank != rank
 
 
-@pytest.mark.parametrize("text", ["?k", "?d", "?p"])
-def test_unknown_instances_are_not_deduplicated_like_nan(text):
-    assert Rank(text) != Rank(text)
-    assert len({Rank(text), Rank(text)}) == 2
-    assert Rank(text) not in [Rank(text)]
+@pytest.mark.parametrize("pro_rank", [False, True])
+def test_unknown_instances_are_not_deduplicated_like_nan(pro_rank):
+    # Instances built from a scale are distinct objects, like two nan values.
+    a = Rank.from_scale(RankScale(pro_rank))
+    b = Rank.from_scale(RankScale(pro_rank))
+    assert a is not b
+    assert a != b
+    assert len({a, b}) == 2
+    assert a not in [b]
+
+
+@pytest.mark.parametrize(
+    ("level", "grade", "expected"),
+    [
+        (nan, "k", Rank.unknown),
+        (nan, "d", Rank.unknown),
+        (nan, Grade.KYU, Rank.unknown),
+        (nan, "p", Rank.unknown_pro),
+        (nan, Grade.PRO, Rank.unknown_pro),
+    ],
+)
+def test_traditional_with_nan_level_returns_the_cached_unknown(level, grade, expected):
+    assert Rank.traditional(level, grade) is expected()
+
+
+@pytest.mark.parametrize("text", ["?k", "?d"])
+def test_unknown_amateur_strings_return_the_cached_unknown(text):
+    assert Rank(text) is Rank.unknown()
+
+
+def test_unknown_pro_string_returns_the_cached_unknown_pro():
+    assert Rank("?p") is Rank.unknown_pro()
 
 
 def test_containers_find_the_same_unknown_object():
@@ -177,8 +207,23 @@ def test_invalid_string_raises_value_error():
 
 def test_invalid_grade_raises_type_error():
     with pytest.raises(RankTypeError):
-        Rank(1, "expert")
+        Rank.traditional(1, "expert")
 
+
+def test_constructor_accepts_a_scale():
+    scale = RankScale(False, 2)
+    assert Rank(scale) == Rank.from_scale(scale) == Rank("3d")
+
+
+@pytest.mark.parametrize("value", [5, 2.5, True, None, Grade.DAN])
+def test_constructor_rejects_values_that_are_not_scale_or_str(value):
+    with pytest.raises(RankTypeError):
+        Rank(value)
+
+
+def test_constructor_no_longer_accepts_level_and_grade():
+    with pytest.raises(TypeError):
+        Rank(1, "d")
 
 def test_infinite_dan_is_rejected():
     with pytest.raises(InvalidRankError):
@@ -193,3 +238,54 @@ def test_exception_hierarchy():
 
 def test_scale_is_ordered_with_pro_above_amateur():
     assert RankScale(pro_rank=False, number=100) < RankScale(pro_rank=True, number=0)
+
+@pytest.mark.parametrize(
+    ("scale", "expected"),
+    [
+        (RankScale(), True),
+        (RankScale(pro_rank=True), True),
+        (RankScale(False, 0), False),
+        (RankScale(False, -inf), False),
+        (RankScale(True, 3), False),
+    ],
+)
+def test_scale_isnan(scale, expected):
+    assert scale.isnan is expected
+
+@pytest.mark.parametrize("number", [3, 2.5, Fraction(1, 3), -inf, nan])
+def test_scale_accepts_any_real_number(number):
+    assert RankScale(False, number).number is number
+
+
+@pytest.mark.parametrize(
+    "number", [True, False, "3", None, 1 + 2j, Decimal("2.5")]
+)
+def test_scale_rejects_number_that_is_not_real_or_is_bool(number):
+    with pytest.raises(RankTypeError):
+        RankScale(False, number)
+
+
+@pytest.mark.parametrize("pro_rank", [1, 0, "yes", None])
+def test_scale_rejects_pro_rank_that_is_not_bool(pro_rank):
+    with pytest.raises(RankTypeError):
+        RankScale(pro_rank, 0)
+
+
+def test_replace_runs_the_type_guards():
+    scale = RankScale(False, 0)
+    with pytest.raises(RankTypeError):
+        replace(scale, number="x")
+    with pytest.raises(RankTypeError):
+        replace(scale, pro_rank="yes")
+
+@pytest.mark.parametrize("grade", ["k", "d", "p"])
+@pytest.mark.parametrize("level", ["3", None, [1], 1 + 2j, Decimal("2.5")])
+def test_traditional_rejects_level_that_is_not_real(level, grade):
+    with pytest.raises(RankTypeError):
+        Rank.traditional(level, grade)
+
+
+def test_traditional_arithmetic_error_keeps_its_cause():
+    with pytest.raises(RankTypeError) as info:
+        Rank.traditional("3", "d")
+    assert isinstance(info.value.__cause__, TypeError)
