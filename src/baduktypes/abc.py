@@ -53,6 +53,9 @@ class RankABC(ABC):
         Default parser for external text. An implementation may override it.
     __eq__, __hash__
         From ``is_unknown``, ``level`` and ``grade``.
+    same_as(other)
+        Whether two ranks are the same rank, also when ``==`` cannot say
+        so (see Equality). An implementation may override it.
     __le__, __gt__, __ge__
         Built from ``__lt__`` and ``__eq__``.
     __str__, __repr__
@@ -99,6 +102,21 @@ class RankABC(ABC):
     A rank is only equal to an instance of its own class or of a subclass.
     Two sibling subclasses are not equal to each other. Override ``__eq__``
     to change that, and keep ``__hash__`` consistent with it.
+
+    ``a.same_as(b)`` says whether two ranks represent the same rank within
+    the implementation. It is a promise of the contract, and it does not
+    depend on how ``==`` treats unknown ranks:
+
+    - If ``a == b``, then ``a.same_as(b)`` is true. The converse does not
+      hold: two unknown ranks with a ``nan`` level are the same rank and
+      are not equal.
+    - It is reflexive and symmetric. Like ``==``, it holds only between
+      instances of the same class, or of a class and its subclasses, and
+      it is false for ranks of unrelated classes and for objects that are
+      not ranks.
+    - By default it compares ``is_unknown``, ``level`` and ``grade`` like
+      ``__eq__``, but two ``nan`` levels count as the same. An
+      implementation with another idea of the same rank overrides it.
 
     Dataclass implementations
     -------------------------
@@ -248,6 +266,25 @@ class RankABC(ABC):
     def __hash__(self) -> int:
         return hash((self.is_unknown, self.level, self.grade))
 
+    def same_as(self, other: object) -> bool:
+        """
+        Whether ``other`` is the same rank as ``self``.
+
+        Two unknown ranks with a ``nan`` level are the same rank, although
+        ``==`` says they are not. It is false for ranks of unrelated classes
+        and for objects that are not ranks. See "Equality" in the class
+        docstring.
+        """
+        if not isinstance(other, RankABC) or not (
+            isinstance(other, type(self)) or isinstance(self, type(other))
+        ):
+            return False
+        return (
+            self.is_unknown == other.is_unknown
+            and _same_level(self.level, other.level)
+            and self.grade == other.grade
+        )
+
     # Ordering: only __lt__ is abstract. The others are built with ``or``,
     # never with a negation, because ``not (a < b)`` is not ``a >= b`` when
     # the ranks cannot be compared.
@@ -314,14 +351,6 @@ def _same_level(a: object, b: object) -> bool:
     except TypeError:
         return False
 
-
-def _same_rank(a: RankABC, b: RankABC) -> bool:
-    """Equal ranks, where two ``nan`` levels count as the same."""
-    return (
-        a.is_unknown == b.is_unknown
-        and _same_level(a.level, b.level)
-        and a.grade == b.grade
-    )
 
 
 def check_rank_contract[R: RankABC](cls: type[R]) -> type[R]:
@@ -392,7 +421,7 @@ def check_rank_contract[R: RankABC](cls: type[R]) -> type[R]:
         fail("beginner().is_unknown must be false")
 
     for name, rank in derived.items():
-        if rank.is_unknown or _same_rank(rank, beginner):
+        if rank.is_unknown or rank.same_as(beginner):
             continue
         if rank.level is None or rank.grade is None:
             fail(f"{name} must have a level and a grade")
@@ -402,7 +431,7 @@ def check_rank_contract[R: RankABC](cls: type[R]) -> type[R]:
         ("unknown_pro()", cls.unknown_pro),
         ("beginner()", cls.beginner),
     ):
-        if not _same_rank(factory(), factory()):
+        if not factory().same_as(factory()):
             fail(f"{name} must return the same rank on every call")
 
     return cls
