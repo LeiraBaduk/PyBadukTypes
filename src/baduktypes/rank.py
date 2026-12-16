@@ -134,6 +134,16 @@ class Rank(RankABC):
       with an unknown rank is not meaningful: sort with ``Rank.sorting_key``
       (see issue #14).
     - ``Rank.beginner()`` has a scale number of ``-inf`` (level ``inf`` kyu).
+
+    Levels:
+
+    ``Rank`` does not check that a level is valid for its grade. A level of
+    0 or less is read on the scale and becomes the opposite grade
+    (``Rank("0d")`` is 1 kyu and ``Rank("-3k")`` is 4 dan), a dan level
+    between 0 and 1 becomes kyu (``Rank("0.5d")`` is 0.5 kyu), and a pro
+    level below 1 is not meaningful (``Rank("0p")``). It is a known
+    limitation, not supported behavior. A strict alternative that rejects
+    these levels is tracked in #22 (see #3).
     """
 
     level: Real = field(init=False)
@@ -233,6 +243,9 @@ class Rank(RankABC):
         A ``nan`` level is an unknown rank: the result is always the cached
         ``Rank.unknown_pro()`` for ``Grade.PRO`` and ``Rank.unknown()`` for
         any other grade, so ``Rank.traditional(nan, "k") is Rank.unknown()``.
+
+        The level is not checked against the domain of its grade (see the
+        notes of ``Rank``).
 
         Known limitation (an easter egg, not supported behavior): ``bool``
         is an ``int``, so ``True`` and ``False`` are accepted as the levels 1

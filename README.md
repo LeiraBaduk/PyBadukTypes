@@ -53,6 +53,8 @@ Rank.traditional(3, "d")
 
 `RankScale.number` accepts any `numbers.Real` that is not a `bool`: `int`, `float`, `Fraction`... (`Decimal` is not a `numbers.Real`).
 
+`Rank` does not check that a level is valid for its grade. A level of 0 or less is read on the scale and becomes the opposite grade (`Rank("0d")` is 1 kyu, `Rank("-3k")` is 4 dan), a dan level between 0 and 1 becomes kyu (`Rank("0.5d")` is 0.5 kyu), and a pro level below 1 is not meaningful. It is a known limitation, not supported behavior: do not rely on it.
+
 A `Rank` is immutable. `pickle`, `copy.copy` and `copy.deepcopy` work (the copies return the same object), and `scale` is its only field, so it is the only one that `dataclasses.replace` and `copy.replace` accept:
 
 ```python
