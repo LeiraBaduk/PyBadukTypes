@@ -41,7 +41,7 @@ class MyRank(RankABC):
 
 ## Building ranks
 
-`Rank.from_scale` is the canonical constructor. `Rank(value)` takes a `RankScale` or a `str`. To build a rank from a level and a grade, use `Rank.traditional`:
+`Rank.from_scale` is the canonical constructor. `Rank(scale)` takes a `RankScale` or a `str`. To build a rank from a level and a grade, use `Rank.traditional`:
 
 ```python
 from baduktypes import Rank, RankScale
@@ -53,13 +53,23 @@ Rank.traditional(3, "d")
 
 `RankScale.number` accepts any `numbers.Real` that is not a `bool`: `int`, `float`, `Fraction`... (`Decimal` is not a `numbers.Real`).
 
+A `Rank` is immutable. `pickle`, `copy.copy` and `copy.deepcopy` work (the copies return the same object), and `scale` is its only field, so it is the only one that `dataclasses.replace` and `copy.replace` accept:
+
+```python
+from dataclasses import replace
+
+replace(Rank("1d"), scale=Rank("2d").scale)  # 2 dan
+replace(Rank("1d"), level=2)                 # TypeError: level is declared with init=False
+```
+
 ## Unknown ranks
 
 An unknown `Rank` has a `nan` scale number and follows the behavior of `nan` strictly:
 
 - It is not equal to any rank, itself included: `Rank.unknown() == Rank.unknown()` is `False`.
 - Two distinct unknown instances have different hashes, so a `set` does not deduplicate them. Containers check identity first, so the same object is still found.
-- `Rank.unknown()` and `Rank.unknown_pro()` are cached, and `Rank("?")`, `Rank("?k")`, `Rank("?d")` and `Rank.traditional(nan, "k")` return `Rank.unknown()` (`"?p"` returns `Rank.unknown_pro()`). So `Rank("?k") in [Rank("?d")]` is `True`. Only an unknown built directly from a scale, with `Rank.from_scale(RankScale())`, is a new object.
+- `Rank.unknown()` and `Rank.unknown_pro()` are cached, and the usual ways of building an unknown rank (`Rank("?")`, `Rank("?k")`, `Rank.traditional(nan, "k")`...) return them, so `Rank("?k") in [Rank("?d")]` is `True`. This is an implementation detail, not a promise: `pickle`, `replace` and `Rank.from_scale(RankScale())` may give another object.
+- To ask whether two ranks are the same rank, unknown ones included, use `same_as`: `Rank.from_scale(RankScale()).same_as(Rank.unknown())` is `True`, while `==` is `False`. It is `False` for ranks of unrelated classes.
 - Ordering comparisons with it are always `False`. Do not mix unknown ranks in a plain `sorted`.
 
 To sort a list that may contain unknown ranks, use `Rank.sorting_key`, which places them first:

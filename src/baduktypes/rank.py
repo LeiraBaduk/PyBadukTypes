@@ -1,4 +1,5 @@
-from dataclasses import dataclass, replace
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from functools import cache
 from math import inf, isinf, isnan, nan
 from numbers import Real
@@ -83,15 +84,24 @@ class Rank(RankABC):
     Professional ranks are represented separately as
     ``(pro_rank=True, n)`` and compare greater than every amateur rank.
     
-    ``Rank.from_scale`` is the canonical constructor. ``Rank(value)`` is a
+    ``Rank.from_scale`` is the canonical constructor. ``Rank(scale)`` is a
     convenience that accepts a ``RankScale`` or converts a ``str``. To build
     a rank from a level and a grade, use ``Rank.traditional(level, grade)``.
 
+    ``scale`` is the only field of the constructor: ``level`` and ``grade``
+    are derived from it. So ``dataclasses.replace(rank, scale=...)`` and
+    ``copy.replace(rank, scale=...)`` work, and replacing ``level`` or
+    ``grade`` raises ``TypeError``. ``pickle`` and ``copy`` are supported.
+    ``copy.copy`` and ``copy.deepcopy`` return the same object, because a
+    rank is immutable.
+
     Parameters
     ----------
-    value : RankScale | str
+    scale : RankScale | str
         * ``RankScale``: delegates to ``Rank.from_scale``.
-        * ``str``: delegates to ``Rank.from_str`` (e.g. ``"3d"``).
+        * ``str``: delegates to ``Rank.from_str`` (e.g. ``"3d"``). The
+          parameter keeps the name ``scale`` so ``dataclasses.replace``
+          can call the constructor.
 
     Returns
     -------
@@ -101,9 +111,9 @@ class Rank(RankABC):
     Raises
     ------
     RankTypeError
-        If ``value`` is neither a ``RankScale`` nor a ``str``.
+        If ``scale`` is neither a ``RankScale`` nor a ``str``.
     RankValueError
-        If ``value`` is a ``str`` that is not a valid rank.
+        If ``scale`` is a ``str`` that is not a valid rank.
 
     Notes
     -----
@@ -115,33 +125,49 @@ class Rank(RankABC):
       included, and ``!=`` is true. Two unknown instances have different
       hashes, so a ``set`` does not deduplicate them. Containers check
       identity first, so the same object is still found. ``Rank.unknown()``
-      and ``Rank.unknown_pro()`` are cached, and ``Rank.traditional`` returns
-      them for a ``nan`` level, so ``Rank("?k") is Rank.unknown()``. Only an
-      unknown built with ``Rank.from_scale(RankScale())`` is a new object. A
-      strict alternative is tracked in #22. Ordering
+      and ``Rank.unknown_pro()`` are cached, and ``Rank.traditional``
+      returns them for a ``nan`` level. That is an implementation detail,
+      not a promise: ``pickle``, ``dataclasses.replace`` and
+      ``Rank.from_scale(RankScale())`` may give another object. Use
+      ``same_as`` to ask whether two ranks are the same rank, unknown ones
+      included. A strict alternative is tracked in #22. Ordering
       with an unknown rank is not meaningful: sort with ``Rank.sorting_key``
       (see issue #14).
     - ``Rank.beginner()`` has a scale number of ``-inf`` (level ``inf`` kyu).
     """
 
-    level: Real
-    grade: Grade
+    level: Real = field(init=False)
+    grade: Grade = field(init=False)
     scale: RankScale
-    
-    def __new__(cls, value: RankScale | str, /) -> Self:
+
+    def __new__(cls, scale: RankScale | str) -> Self:
         """Create a rank from a ``RankScale`` or a ``str``."""
-        if isinstance(value, RankScale):
-            return cls.from_scale(value)
-        if isinstance(value, str):
-            return cls.from_str(value)
+        if isinstance(scale, RankScale):
+            return cls.from_scale(scale)
+        if isinstance(scale, str):
+            return cls.from_str(scale)
         raise RankTypeError(
             "Rank expects a RankScale or a str, "
-            f"not {type(value).__name__}; "
+            f"not {type(scale).__name__}; "
             "use Rank.traditional(level, grade) for a level and a grade"
         )
 
-    def __init__(self, value: RankScale | str, /) -> None:
+    def __init__(self, scale: RankScale | str) -> None:
         pass
+
+    def __copy__(self) -> Self:
+        return self
+
+    def __deepcopy__(self, memo: dict[int, object]) -> Self:
+        return self
+
+    def __reduce__(self) -> tuple[Callable[..., Self], tuple[object, ...]]:
+        """Rebuild with ``from_scale``, or with the unknown constructors."""
+        cls = type(self)
+        if self.is_unknown:
+            unknown = cls.unknown_pro if self.scale.pro_rank else cls.unknown
+            return unknown, ()
+        return cls.from_scale, (self.scale,)
 
     @staticmethod
     def _scalar_to_graded(scale: RankScale) -> tuple[Real, Grade]:

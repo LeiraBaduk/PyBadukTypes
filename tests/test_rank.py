@@ -1,3 +1,5 @@
+import copy
+import pickle
 from dataclasses import replace
 from decimal import Decimal
 from fractions import Fraction
@@ -111,17 +113,49 @@ def test_unknown_instances_are_not_deduplicated_like_nan(pro_rank):
         (nan, Grade.PRO, Rank.unknown_pro),
     ],
 )
-def test_traditional_with_nan_level_returns_the_cached_unknown(level, grade, expected):
-    assert Rank.traditional(level, grade) is expected()
+def test_traditional_with_nan_level_returns_the_unknown_rank(level, grade, expected):
+    rank = Rank.traditional(level, grade)
+    assert rank.is_unknown
+    assert rank.same_as(expected())
 
 
 @pytest.mark.parametrize("text", ["?k", "?d"])
-def test_unknown_amateur_strings_return_the_cached_unknown(text):
-    assert Rank(text) is Rank.unknown()
+def test_unknown_amateur_strings_are_the_unknown_rank(text):
+    assert Rank(text).same_as(Rank.unknown())
 
 
-def test_unknown_pro_string_returns_the_cached_unknown_pro():
-    assert Rank("?p") is Rank.unknown_pro()
+def test_unknown_pro_string_is_the_unknown_pro_rank():
+    assert Rank("?p").same_as(Rank.unknown_pro())
+
+
+def test_unknown_ranks_are_the_same_rank_although_not_equal():
+    a = Rank.from_scale(RankScale())
+    b = Rank.from_scale(RankScale())
+    assert a != b
+    assert a.same_as(a)
+    assert a.same_as(b)
+    assert Rank("?k").same_as(Rank("?d"))
+    assert Rank("?p").same_as(Rank.unknown_pro())
+
+
+def test_same_as_tells_unknown_ranks_from_other_ranks():
+    assert not Rank.unknown().same_as(Rank.unknown_pro())
+    assert not Rank.unknown().same_as(Rank("5k"))
+    assert not Rank.unknown().same_as(Rank.beginner())
+    assert not Rank("5k").same_as(Rank.unknown())
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [("5k", "5k"), ("1d", "1d"), ("2p", "2p"), ("5k", "4k"), ("1d", "1p")],
+)
+def test_same_as_matches_equality_for_known_ranks(a, b):
+    assert Rank(a).same_as(Rank(b)) == (Rank(a) == Rank(b))
+
+
+def test_same_as_is_false_for_values_that_are_not_ranks():
+    assert not Rank("5k").same_as("5k")
+    assert not Rank("5k").same_as(None)
 
 
 def test_containers_find_the_same_unknown_object():
@@ -289,3 +323,122 @@ def test_traditional_arithmetic_error_keeps_its_cause():
     with pytest.raises(RankTypeError) as info:
         Rank.traditional("3", "d")
     assert isinstance(info.value.__cause__, TypeError)
+
+# pickle, copy and replace (#24)
+
+
+class SubRank(Rank):
+    """A subclass, defined at module level so that it can be pickled."""
+
+    __slots__ = ()
+
+
+KNOWN_RANKS = [
+    Rank("5k"),
+    Rank("1d"),
+    Rank("2.5d"),
+    Rank("3p"),
+    Rank.beginner(),
+    Rank.traditional(Fraction(7, 2), "k"),
+]
+UNKNOWN_RANKS = [
+    Rank.unknown(),
+    Rank.unknown_pro(),
+    Rank.from_scale(RankScale()),
+    Rank.from_scale(RankScale(pro_rank=True)),
+]
+ALL_RANKS = KNOWN_RANKS + UNKNOWN_RANKS
+
+
+def assert_same_rank(copied, original):
+    """A known rank is equal to its copy. An unknown rank is not equal to
+    anything, so it is only the same rank."""
+    assert type(copied) is type(original)
+    assert copied.same_as(original)
+    assert copied.is_unknown == original.is_unknown
+    if not original.is_unknown:
+        assert copied == original
+        assert hash(copied) == hash(original)
+
+
+@pytest.mark.parametrize("protocol", range(pickle.HIGHEST_PROTOCOL + 1))
+@pytest.mark.parametrize("rank", ALL_RANKS, ids=str)
+def test_pickle_round_trip(rank, protocol):
+    copied = pickle.loads(pickle.dumps(rank, protocol))
+    assert_same_rank(copied, rank)
+
+
+def test_pickle_keeps_the_level_and_grade_of_a_known_rank():
+    copied = pickle.loads(pickle.dumps(Rank("2.5d")))
+    assert (copied.level, copied.grade) == (2.5, Grade.DAN)
+    assert copied.scale == RankScale(False, 1.5)
+
+
+@pytest.mark.parametrize("rank", ALL_RANKS, ids=str)
+def test_copy_and_deepcopy(rank):
+    assert_same_rank(copy.copy(rank), rank)
+    assert_same_rank(copy.deepcopy(rank), rank)
+
+
+def test_copy_and_deepcopy_return_the_same_object():
+    rank = Rank("5k")
+    assert copy.copy(rank) is rank
+    assert copy.deepcopy(rank) is rank
+
+
+def test_deepcopy_of_a_container_with_ranks():
+    ranks = [Rank("5k"), Rank.unknown(), Rank("1d")]
+    copied = copy.deepcopy(ranks)
+    assert all(c.same_as(r) for c, r in zip(copied, ranks, strict=True))
+
+
+@pytest.mark.parametrize("rank", [SubRank("3d"), SubRank.unknown()], ids=str)
+def test_subclasses_keep_their_class(rank):
+    assert_same_rank(pickle.loads(pickle.dumps(rank)), rank)
+    assert_same_rank(copy.deepcopy(rank), rank)
+
+
+@pytest.mark.parametrize("replace_function", [replace, copy.replace])
+def test_replace_the_scale(replace_function):
+    assert replace_function(Rank("1d"), scale=Rank("2d").scale) == Rank("2d")
+    assert replace_function(Rank("5k"), scale=RankScale(True, 0)) == Rank("1p")
+
+
+@pytest.mark.parametrize("replace_function", [replace, copy.replace])
+def test_replace_from_and_to_an_unknown_rank(replace_function):
+    known = replace_function(Rank.unknown(), scale=Rank("1d").scale)
+    assert known == Rank("1d")
+    unknown = replace_function(Rank("1d"), scale=RankScale())
+    assert unknown.is_unknown
+    assert unknown.same_as(Rank.unknown())
+
+
+@pytest.mark.parametrize("rank", ALL_RANKS, ids=str)
+def test_replace_without_changes(rank):
+    assert_same_rank(replace(rank), rank)
+
+
+@pytest.mark.parametrize("field", ["level", "grade"])
+def test_replace_rejects_derived_fields(field):
+    with pytest.raises(TypeError, match="init=False"):
+        replace(Rank("1d"), **{field: 3})
+
+
+@pytest.mark.parametrize("scale", [5, 2.5, None, Grade.DAN])
+def test_replace_checks_the_type_of_the_scale(scale):
+    with pytest.raises(RankTypeError):
+        replace(Rank("1d"), scale=scale)
+
+
+def test_replace_keeps_the_class():
+    assert type(replace(SubRank("1d"), scale=Rank("2d").scale)) is SubRank
+
+
+def test_rank_fields():
+    from dataclasses import fields
+
+    assert [(f.name, f.init) for f in fields(Rank)] == [
+        ("level", False),
+        ("grade", False),
+        ("scale", True),
+    ]

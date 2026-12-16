@@ -2,6 +2,8 @@ from dataclasses import dataclass, field
 from functools import cache
 from itertools import count
 
+from math import nan
+
 import pytest
 
 from baduktypes import (
@@ -209,6 +211,62 @@ def test_unrelated_implementations_are_not_equal():
     assert ToyRank(5, Grade.KYU) != DataRank(5, Grade.KYU)
 
 
+def test_same_as_follows_the_values():
+    assert ToyRank(5, Grade.KYU).same_as(ToyRank.traditional(5, "k"))
+    assert not ToyRank(5, Grade.KYU).same_as(ToyRank(5, Grade.DAN))
+    assert not ToyRank(5, Grade.KYU).same_as(ToyRank(4, Grade.KYU))
+    assert ToyRank.unknown().same_as(ToyRank.unknown())
+    assert ToyRank.unknown_pro().same_as(ToyRank.unknown_pro())
+
+
+def test_same_as_distinguishes_unknown_ranks_from_others():
+    assert not ToyRank.unknown().same_as(ToyRank.unknown_pro())
+    assert not ToyRank.unknown().same_as(ToyRank(5, Grade.KYU))
+    assert not ToyRank(5, Grade.KYU).same_as(ToyRank.unknown())
+
+
+def test_same_as_treats_nan_levels_as_the_same():
+    a = ToyRank(nan, Grade.KYU, unknown=True)
+    b = ToyRank(float("nan"), Grade.KYU, unknown=True)
+    assert a != a
+    assert a != b
+    assert a.same_as(a)
+    assert a.same_as(b)
+    assert b.same_as(a)
+    assert not a.same_as(ToyRank(nan, Grade.PRO, unknown=True))
+
+
+def test_equal_ranks_are_the_same_rank():
+    a, b = ToyRank(5, Grade.KYU), ToyRank.traditional(5, "k")
+    assert a == b
+    assert a.same_as(b)
+
+
+def test_same_as_holds_between_a_class_and_its_subclass():
+    assert Child(5, Grade.KYU).same_as(ToyRank(5, Grade.KYU))
+    assert ToyRank(5, Grade.KYU).same_as(Child(5, Grade.KYU))
+
+
+def test_same_as_is_false_for_siblings_and_unrelated_classes():
+    assert not Child(5, Grade.KYU).same_as(Sibling(5, Grade.KYU))
+    assert not ToyRank(5, Grade.KYU).same_as(DataRank(5, Grade.KYU))
+    assert not DataRank(5, Grade.KYU).same_as(ToyRank(5, Grade.KYU))
+
+
+@pytest.mark.parametrize("other", ["5k", 5, None, object()])
+def test_same_as_is_false_for_objects_that_are_not_ranks(other):
+    assert not ToyRank(5, Grade.KYU).same_as(other)
+
+
+def test_same_as_can_be_overridden():
+    class Coarse(ToyRank):
+        def same_as(self, other):
+            return isinstance(other, Coarse) and self.grade == other.grade
+
+    assert Coarse(5, Grade.KYU).same_as(Coarse(1, Grade.KYU))
+    assert not Coarse(5, Grade.KYU).same_as(Coarse(5, Grade.DAN))
+
+
 # Comparisons built from __lt__
 
 def test_derived_comparisons():
@@ -351,6 +409,16 @@ def test_checker_rejects_unstable_special_ranks():
 
     with pytest.raises(RankError, match="same rank on every call"):
         check_rank_contract(broken(beginner=beginner))
+
+
+def test_checker_rejects_a_special_rank_that_is_not_the_same_as_itself():
+    def same_as(self, other):
+        return False
+
+    with pytest.raises(RankError, match="same rank on every call"):
+        check_rank_contract(
+            type("Broken", (ToyRank,), {"same_as": same_as})
+        )
 
 
 def test_checker_reports_special_ranks_that_cannot_be_built():
