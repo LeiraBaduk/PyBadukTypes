@@ -36,6 +36,27 @@ def test_grade_accepts_symbol():
     assert Rank.traditional(2, "d") == Rank("2d")
 
 
+@pytest.mark.parametrize(
+    ("text", "grade"),
+    [
+        ("k", Grade.KYU), ("K", Grade.KYU), ("kyu", Grade.KYU),
+        ("KYU", Grade.KYU), ("Kyu", Grade.KYU),
+        ("d", Grade.DAN), ("D", Grade.DAN), ("dan", Grade.DAN),
+        ("DAN", Grade.DAN), ("Dan", Grade.DAN),
+        ("p", Grade.PRO), ("P", Grade.PRO), ("pro", Grade.PRO),
+        ("PRO", Grade.PRO), ("Pro", Grade.PRO),
+    ],
+)
+def test_traditional_ignores_the_case_of_the_grade(text, grade):
+    # #4: the string parser and the traditional constructor must agree.
+    assert Rank.traditional(2, text) == Rank.traditional(2, grade)
+
+
+@pytest.mark.parametrize("text", ["2D", "2d", "2 D", "2Dan", "2 DAN", " 2d "])
+def test_traditional_and_parser_agree_on_a_grade_in_any_case(text):
+    assert Rank.traditional(2, "D") == Rank(text)
+
+
 def test_ordering_across_grades():
     assert Rank("5k") < Rank("1k") < Rank("1d") < Rank("1p")
 
