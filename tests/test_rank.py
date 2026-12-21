@@ -141,8 +141,10 @@ def test_traditional_with_nan_level_returns_the_unknown_rank(level, grade, expec
 
 
 @pytest.mark.parametrize("text", ["?k", "?d"])
-def test_unknown_amateur_strings_are_the_unknown_rank(text):
-    assert Rank(text).same_as(Rank.unknown())
+def test_unknown_amateur_with_a_grade_is_not_a_valid_string(text):
+    # The unknown rank is "?"; the parser does not build it with traditional.
+    with pytest.raises(RankValueError):
+        Rank(text)
 
 
 def test_unknown_pro_string_is_the_unknown_pro_rank():
@@ -155,7 +157,7 @@ def test_unknown_ranks_are_the_same_rank_although_not_equal():
     assert a != b
     assert a.same_as(a)
     assert a.same_as(b)
-    assert Rank("?k").same_as(Rank("?d"))
+    assert Rank.traditional(nan, "k").same_as(Rank.traditional(nan, "d"))
     assert Rank("?p").same_as(Rank.unknown_pro())
 
 
@@ -185,7 +187,7 @@ def test_containers_find_the_same_unknown_object():
     assert len({unknown, unknown}) == 1
 
 
-@pytest.mark.parametrize("text", ["?", "-", "unknown", ""])
+@pytest.mark.parametrize("text", ["?", "-", "unknown", "none", "null", "", "  "])
 def test_unknown_strings(text):
     assert Rank.from_str(text) is Rank.unknown()
 

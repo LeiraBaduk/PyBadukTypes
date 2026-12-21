@@ -70,7 +70,7 @@ An unknown `Rank` has a `nan` scale number and follows the behavior of `nan` str
 
 - It is not equal to any rank, itself included: `Rank.unknown() == Rank.unknown()` is `False`.
 - Two distinct unknown instances have different hashes, so a `set` does not deduplicate them. Containers check identity first, so the same object is still found.
-- `Rank.unknown()` and `Rank.unknown_pro()` are cached, and the usual ways of building an unknown rank (`Rank("?")`, `Rank("?k")`, `Rank.traditional(nan, "k")`...) return them, so `Rank("?k") in [Rank("?d")]` is `True`. This is an implementation detail, not a promise: `pickle`, `replace` and `Rank.from_scale(RankScale())` may give another object.
+- `Rank.unknown()` and `Rank.unknown_pro()` are cached, and the usual ways of building an unknown rank (`Rank("?")`, `Rank.traditional(nan, "k")`...) return them, so `Rank.traditional(nan, "k") in [Rank.traditional(nan, "d")]` is `True`. This is an implementation detail, not a promise: `pickle`, `replace` and `Rank.from_scale(RankScale())` may give another object.
 - To ask whether two ranks are the same rank, unknown ones included, use `same_as`: `Rank.from_scale(RankScale()).same_as(Rank.unknown())` is `True`, while `==` is `False`. It is `False` for ranks of unrelated classes.
 - Ordering comparisons with it are always `False`. Do not mix unknown ranks in a plain `sorted`.
 
