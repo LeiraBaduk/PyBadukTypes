@@ -3,9 +3,9 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from functools import cache
 from inspect import isabstract
-from math import isnan, nan
-from numbers import Real
-from typing import ClassVar, NoReturn, Self, overload
+from math import isclose, isfinite, isnan
+from numbers import Integral, Real
+from typing import ClassVar, Final, NoReturn, Self, overload
 
 from ._utils import enum_get_values, parse_number
 from .enums import Grade, PlayerColor, ResultType, ScoreType
@@ -18,6 +18,85 @@ from .exceptions import (
 )
 
 __all__ = ["RankABC", "GameResultABC", "check_rank_contract"]
+
+
+# Text accepted by ``RankABC.from_str`` for the special ranks. This block is
+# the only place where those texts are defined. All of them are casefolded
+# and have single spaces, because ``from_str`` normalizes the text first.
+#
+# No text of a grade is written here, and none is built from the members of
+# ``Grade``. ``from_str`` splits the text into components and passes the
+# component that should be a grade to ``Grade(...)``. ``Grade`` is the only
+# place that knows what a grade is called.
+
+# Texts that are the whole rank. Maps a constructor of the contract to its
+# aliases. ``""`` is intentional: some servers do not mark unknown ranks.
+_SPECIAL_ALIASES: Final = {
+    "unknown": ("?", "-", "unknown", "none", "null", ""),
+    "beginner": ("bc", "beginner"),
+    "shodan": ("shodan",),
+}
+
+# Texts made of a prefix followed by a professional grade. Maps the prefix to
+# a constructor. The rest of the text must be ``Grade.PRO`` once it goes
+# through ``Grade(...)``: ``?p``, ``? pro``, ``unknown p``, ``shodan pro``,
+# and ``p`` with the empty prefix.
+_PRO_PREFIXES: Final = {
+    "": "unknown_pro",
+    "?": "unknown_pro",
+    "? ": "unknown_pro",
+    "unknown ": "unknown_pro",
+    "shodan ": "shodan_pro",
+}
+
+# A level and a grade: ``5k``, ``5 kyu``, ``2.5d``, ``2,5d``. The level is
+# not negative, and it has digits on both sides of an optional decimal
+# separator ("." or ","). There is no thousands separator. What follows the
+# level is passed to ``Grade(...)``.
+_LEVEL_AND_GRADE: Final = re.compile(r"([0-9]+(?:[.,][0-9]+)?) ?(.+)")
+
+
+def _build_special_texts() -> dict[str, str]:
+    """Map every whole-text alias of a special rank to its constructor."""
+    texts: dict[str, str] = {}
+    for name, aliases in _SPECIAL_ALIASES.items():
+        for alias in aliases:
+            if alias in texts:
+                raise ValueError(
+                    f"{alias!r} is an alias of {texts[alias]!r} and {name!r}"
+                )
+            texts[alias] = name
+    return texts
+
+
+_SPECIAL_TEXTS: Final = _build_special_texts()
+
+# Default ``abs_tol`` of ``RankABC.is_close``: ``str`` rounds the level to two
+# decimals (at most 0.005 away), and the margin covers the error of ``float``
+# when the rounded level is compared with the original. From 30 kyu to 9 dan
+# that error is below 1e-15; ``1e-9`` leaves room and stays far below the step
+# of 0.01 that ``str`` writes.
+_STR_TOLERANCE: Final = 0.005 + 1e-9
+
+
+def _parse_grade(text: str) -> Grade | None:
+    """Return the grade that ``Grade`` finds in ``text``, or ``None``."""
+    try:
+        return Grade(text)
+    except ValueError:
+        return None
+
+
+def _special_pro_constructor(text: str) -> str | None:
+    """
+    Return the constructor of a text made of a prefix and a professional
+    grade (``_PRO_PREFIXES``), or ``None`` if the text is not of that form.
+    """
+    for prefix, name in _PRO_PREFIXES.items():
+        if text.startswith(prefix):
+            if _parse_grade(text[len(prefix):]) is Grade.PRO:
+                return name
+    return None
 
 
 class RankABC(ABC):
@@ -56,9 +135,42 @@ class RankABC(ABC):
     same_as(other)
         Whether two ranks are the same rank, also when ``==`` cannot say
         so (see Equality). An implementation may override it.
+    is_close(other, *, abs_tol=0.005 + 1e-9)
+        Whether the levels are close, with the meaning of ``math.isclose``
+        and only an absolute tolerance.
     __le__, __gt__, __ge__
         Built from ``__lt__`` and ``__eq__``.
     __str__, __repr__
+        ``str`` writes the text that ``from_str`` reads: ``?`` for
+        ``unknown()``, ``?p`` for ``unknown_pro()``, ``BC`` for
+        ``beginner()``, and otherwise the level with at most two decimals,
+        without trailing zeros or an exponent, followed by the symbol of
+        the grade (``5k``, ``2.5d``, ``0.33k``). ``repr`` is a faithful
+        representation: Python code that builds the rank when the class
+        and ``Grade`` are in scope, with the canonical ``repr`` of the
+        level: ``Rank.unknown()``, ``Rank.beginner()``,
+        ``Rank.traditional(0.3333333333333333, Grade.KYU)``.
+
+    Text
+    ----
+    The round trips use ``same_as`` or ``is_close``, not ``==``, because an
+    unknown rank with a ``nan`` level is not equal to itself.
+
+    - ``eval(repr(rank)).same_as(rank)``: ``repr`` is exact.
+    - ``parsed.is_close(rank) or parsed.same_as(rank)``, where ``parsed`` is
+      ``from_str(str(rank))``: ``str`` rounds the level to two decimals, so
+      the text keeps the rank up to that precision. ``is_close`` has the
+      meaning of ``math.isclose`` and is false for levels such as ``nan``
+      or ``None``, so ``same_as`` covers the special ranks. With the default
+      tolerance of ``is_close`` this is guaranteed from 30 kyu to 9 dan,
+      not for larger levels.
+
+    They hold for the special ranks and for ranks whose level is finite and
+    not negative. An implementation that accepts other levels overrides
+    ``from_str``. ``beginner()`` is the only text of a special
+    rank that depends on the implementation: ``str`` writes ``BC`` for the
+    rank equal to ``beginner()``, even if it is also ``30k``.
+    ``beginner_traditional()`` has no text of its own.
 
     Conventions
     -----------
@@ -199,8 +311,34 @@ class RankABC(ABC):
         Parse a rank from text.
 
         This is the default parser. It only uses ``traditional``,
-        ``unknown()``, ``beginner()``, ``shodan()`` and ``shodan_pro()``.
-        An implementation may override it.
+        ``unknown()``, ``unknown_pro()``, ``beginner()``, ``shodan()`` and
+        ``shodan_pro()``. An implementation may override it.
+
+        The text is normalized first: its whitespace is collapsed to single
+        spaces, it is stripped, and it is casefolded. Then it is one of:
+
+        - A level and a grade, with an optional space between them: ``5k``,
+          ``5 kyu``, ``3d``, ``2p``. The level is a non-negative finite
+          number of digits, with an optional decimal part separated by
+          ``.`` or ``,`` (``2.5k``, ``2,5k``). There is no sign and no
+          thousands separator (``1,000k`` is 1 kyu). The grade is any text
+          that ``Grade`` accepts. The result is ``traditional(level,
+          grade)``, so the implementation decides which levels it accepts.
+        - ``unknown()``: ``?``, ``-``, ``unknown``, ``none``, ``null`` or an
+          empty text. Servers write the unknown rank in different ways. Use
+          ``str(value)`` to parse a ``None``.
+        - ``unknown_pro()``: a professional grade (``p``, ``pro``), alone or
+          after ``?``, ``? `` or ``unknown ``: ``?p``, ``? pro``,
+          ``unknown p``.
+        - ``beginner()``: ``bc`` or ``beginner``.
+        - ``shodan()``: ``shodan``.
+        - ``shodan_pro()``: ``shodan`` followed by a professional grade
+          (``shodan p``, ``shodan pro``).
+
+        The special ranks are never built with ``traditional``. Their texts
+        are defined in one block at the top of this module. A grade is
+        recognized only by ``Grade(...)``, so every alias of a member of
+        ``Grade`` is accepted wherever that grade is.
 
         Raises
         ------
@@ -214,38 +352,31 @@ class RankABC(ABC):
                 f"text must be a str, not {type(text).__name__}"
             )
 
-        normalized = text.strip().lower()
+        normalized = " ".join(text.split()).casefold()
 
-        match normalized:
-            case "?" | "-" | "unknown" | "none" | "":
-                return cls.unknown()
-            case "bc" | "beginner" | "k" | "kyu":
-                return cls.beginner()
-            case "shodan" | "d" | "dan":
-                return cls.shodan()
-            case "shodan p" | "shodan pro" | "p" | "pro":
-                return cls.shodan_pro()
-
-        found = re.fullmatch(
-            r"\s*(\?|[+-]?\d+(?:\.\d+)?)\s*(k|kyu|d|dan|p|pro)\s*",
-            normalized,
+        name = _SPECIAL_TEXTS.get(normalized) or _special_pro_constructor(
+            normalized
         )
+        if name is not None:
+            return getattr(cls, name)()
 
+        found = _LEVEL_AND_GRADE.fullmatch(normalized)
         if found is None:
             raise RankValueError(f"Invalid rank string: {text!r}")
 
-        level_str = found.group(1)
-        suffix = found.group(2)
+        level_text, grade_text = found.groups()
 
-        level = (
-            nan
-            if level_str == "?"
-            else int(level_str)
-            if "." not in level_str
-            else float(level_str)
-        )
-
-        grade = Grade(suffix)
+        try:
+            level = (
+                float(level_text.replace(",", "."))
+                if "." in level_text or "," in level_text
+                else int(level_text)
+            )
+            if not isfinite(level):
+                raise ValueError("the level is not finite")
+            grade = Grade(grade_text)
+        except (ValueError, OverflowError) as exc:
+            raise RankValueError(f"Invalid rank string: {text!r}") from exc
 
         try:
             return cls.traditional(level, grade)
@@ -284,6 +415,52 @@ class RankABC(ABC):
             and _same_level(self.level, other.level)
             and self.grade == other.grade
         )
+
+    def is_close(
+        self,
+        other: object,
+        *,
+        abs_tol: float = _STR_TOLERANCE,
+    ) -> bool:
+        """
+        Whether the level of ``other`` is close to the level of ``self``,
+        with the meaning of ``math.isclose``.
+
+        Both ranks need the same class relation as ``same_as``, the same
+        ``is_unknown`` and ``grade``, and numeric levels for which
+        ``math.isclose(self.level, other.level, rel_tol=0, abs_tol=abs_tol)``
+        is true. Ranks of different grades are never close, even next to
+        each other (``1k`` and ``1d``).
+
+        As in ``math``, a ``nan`` level is not close to anything, itself
+        included, and an infinite level is only close to the same infinity.
+        A level of ``None`` is not a number, so it is not close either. Use
+        ``same_as`` for those ranks: ``is_close`` does not imply it, and it
+        does not follow from it.
+
+        The tolerance is only absolute. A relative tolerance has no meaning
+        on a rank scale: the zero of the level is not special, so the same
+        difference counts the same at any level.
+
+        The default ``abs_tol`` is 0.005, the rounding of ``str`` to two
+        decimals, plus a margin of ``1e-9`` for the error of ``float``: a
+        level such as 0.065 is written ``0.07``, and in ``float`` the two
+        differ by slightly more than 0.005. With it, the round trip of
+        ``str`` holds from 30 kyu to 9 dan (see "Text" in the class
+        docstring).
+        """
+        if not isinstance(other, RankABC) or not (
+            isinstance(other, type(self)) or isinstance(self, type(other))
+        ):
+            return False
+        if self.is_unknown != other.is_unknown or self.grade != other.grade:
+            return False
+        if self.level is None or other.level is None:
+            return False
+        try:
+            return isclose(self.level, other.level, rel_tol=0.0, abs_tol=abs_tol)
+        except TypeError:
+            return False
 
     # Ordering: only __lt__ is abstract. The others are built with ``or``,
     # never with a negation, because ``not (a < b)`` is not ``a >= b`` when
@@ -334,12 +511,28 @@ class RankABC(ABC):
         if self == type(self).beginner():
             return "BC"
 
-        level = f"{self.level:.2f}".rstrip("0").rstrip(".")
-        return f"{level}{self.grade.symbol}"
+        return f"{_format_level(self.level)}{self.grade.symbol}"
 
     def __repr__(self) -> str:
+        name = type(self).__name__
+        if self.is_unknown:
+            constructor = "unknown_pro" if self.grade is Grade.PRO else "unknown"
+            return f"{name}.{constructor}()"
+        if self == type(self).beginner():
+            return f"{name}.beginner()"
         grade = "None" if self.grade is None else f"Grade.{self.grade.name}"
-        return f"{type(self).__name__}.traditional({self.level!r}, {grade})"
+        return f"{name}.traditional({self.level!r}, {grade})"
+
+
+def _format_level(level: Real) -> str:
+    """
+    Write a level with at most two decimals, as a plain decimal that
+    ``from_str`` can read: ``5``, ``2.5``, ``0.33``. It never uses an
+    exponent, and it drops the trailing zeros.
+    """
+    if isinstance(level, Integral):
+        return str(int(level))
+    return format(float(level), ".2f").rstrip("0").rstrip(".")
 
 
 def _same_level(a: object, b: object) -> bool:
@@ -433,6 +626,33 @@ def check_rank_contract[R: RankABC](cls: type[R]) -> type[R]:
     ):
         if not factory().same_as(factory()):
             fail(f"{name} must return the same rank on every call")
+
+    # Text: ``from_str(str(rank))`` is close to or the same as the rank
+    # (``str`` rounds; ``same_as`` covers levels such as ``nan``, ``inf`` or
+    # ``None``), and ``repr(rank)`` is Python code that builds the same rank.
+    samples = {
+        "unknown()": unknown,
+        "unknown_pro()": unknown_pro,
+        "beginner()": beginner,
+        **derived,
+    }
+    namespace = {"__builtins__": {}, cls.__name__: cls, "Grade": Grade}
+    for name, rank in samples.items():
+        try:
+            parsed = cls.from_str(str(rank))
+        except Exception as exc:
+            fail(f"from_str(str({name})) fails for {str(rank)!r}", exc)
+        if not (parsed.is_close(rank) or parsed.same_as(rank)):
+            fail(
+                f"from_str(str({name})) must be close to or the same as {name}, "
+                f"but {str(rank)!r} gives {parsed!r}"
+            )
+        try:
+            rebuilt = eval(repr(rank), namespace)
+        except Exception as exc:
+            fail(f"repr({name}) is not valid Python: {repr(rank)}", exc)
+        if not (isinstance(rebuilt, cls) and rebuilt.same_as(rank)):
+            fail(f"repr({name}) must rebuild the same rank: {repr(rank)}")
 
     return cls
 
